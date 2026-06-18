@@ -1009,46 +1009,37 @@ function getCameraLabel(device) {
 // ==================== 启动相机 ====================
 async function startCamera(deviceId = null) {
   try {
-    // 先枚举所有摄像头
-    await enumerateCameras();
-
+    // 先请求摄像头权限（必须先调 getUserMedia 才能 enumerateDevices 拿到 label）
     let constraints;
     if (deviceId) {
-      // 指定设备
-      constraints = {
-        video: {
-          deviceId: { exact: deviceId },
-          width: { ideal: 1920 },
-          height: { ideal: 1080 },
-        },
-        audio: false,
-      };
+      constraints = { video: { deviceId: { exact: deviceId }, width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false };
     } else {
-      // 优先找 USB/外接摄像头（A7M4），找不到再用手机摄像头
-      const usbCam = availableCameras.find(d => {
-        const l = (d.label || '').toLowerCase();
-        return l.includes('usb') || l.includes('sony') || l.includes('ilce') || l.includes('a7') || l.includes('hdmi');
-      });
-      if (usbCam) {
-        currentCameraId = usbCam.deviceId;
-        constraints = {
-          video: {
-            deviceId: { exact: usbCam.deviceId },
-            width: { ideal: 1920 },
-            height: { ideal: 1080 },
-          },
-          audio: false,
-        };
-      } else {
-        constraints = {
-          video: { facingMode, width: { ideal: 1280 }, height: { ideal: 720 } },
-          audio: false,
-        };
-      }
+      // 先用默认参数请求权限
+      constraints = { video: { facingMode, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false };
     }
 
     if (stream) stream.getTracks().forEach(t => t.stop());
     stream = await navigator.mediaDevices.getUserMedia(constraints);
+    
+    // 权限拿到后再枚举所有设备
+    await enumerateCameras();
+
+    // 如果有 A7M4 外接摄像头，优先切换
+    if (!deviceId) {
+      const usbCam = availableCameras.find(d => {
+        const l = (d.label || '').toLowerCase();
+        return l.includes('usb') || l.includes('sony') || l.includes('ilce') || l.includes('a7') || l.includes('hdmi');
+      });
+      if (usbCam && usbCam.deviceId !== stream.getVideoTracks()[0]?.getSettings().deviceId) {
+        stream.getTracks().forEach(t => t.stop());
+        stream = await navigator.mediaDevices.getUserMedia({
+          video: { deviceId: { exact: usbCam.deviceId }, width: { ideal: 1920 }, height: { ideal: 1080 } },
+          audio: false,
+        });
+        await enumerateCameras();
+      }
+    }
+
     video.srcObject = stream;
     await video.play();
     await new Promise(r => {
@@ -1075,9 +1066,18 @@ async function startCamera(deviceId = null) {
     requestAnimationFrame(processFrame);
   } catch (err) {
     console.error('相机启动失败:', err);
-    loadingText.textContent = '❌ 无法访问相机，请检查权限';
+    let msg = '❌ 无法访问相机';
+    if (err.name === 'NotAllowedError') msg = '❌ 相机权限被拒绝\n请在浏览器设置中允许相机权限';
+    else if (err.name === 'NotFoundError') msg = '❌ 未检测到摄像头';
+    else if (err.name === 'NotReadableError') msg = '❌ 摄像头被其他应用占用';
+    else msg = `❌ 相机错误: ${err.message}`;
+    loadingText.textContent = msg;
     statusModel.textContent = '❌ 相机失败';
     statusModel.className = 'status-pill warn';
+    // 显示在 init-overlay 上（如果还在）
+    if (initOverlay.classList.contains('hidden')) {
+      alert(msg);
+    }
   }
 }
 
