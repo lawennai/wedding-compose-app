@@ -186,6 +186,14 @@
     <p>婚礼美姿提词器 · 火柴人实时投影</p>
     <div id="loading-progress"><div id="progress-bar"></div></div>
     <p id="loading-text" style="font-size:12px;color:rgba(255,255,255,0.4)">正在加载 AI 模型...</p>
+    <div id="camera-help" style="display:none;text-align:center;max-width:280px;">
+      <p style="font-size:13px;color:#FFD700;margin-bottom:8px;">⚠️ 如果点按钮后没弹出权限请求：</p>
+      <p style="font-size:12px;color:rgba(255,255,255,0.6);line-height:1.8;">
+        1. 点地址栏左边 🔒<br>
+        2. 找到「相机」→ 改为「允许」<br>
+        3. 刷新页面重试
+      </p>
+    </div>
     <button id="init-btn" disabled>启动相机</button>
   </div>
 
@@ -977,6 +985,20 @@ async function initMediaPipe() {
   statusModel.className = 'status-pill ready';
   initBtn.disabled = false;
   initBtn.textContent = '启动相机';
+  // 按钮用最宽松约束触发权限弹窗
+  initBtn.addEventListener('click', async function handler() {
+    initBtn.removeEventListener('click', handler);
+    try {
+      // 先用最宽松约束触发权限请求
+      const testStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+      testStream.getTracks().forEach(t => t.stop());
+      // 权限拿到后正常启动
+      await startCamera();
+    } catch (e) {
+      // 失败走 startCamera 内部错误处理
+      await startCamera();
+    }
+  }, { once: true });
 }
 
 // ==================== 摄像头设备管理 ====================
@@ -1065,19 +1087,25 @@ async function startCamera(deviceId = null) {
     updatePoseDisplay();
     requestAnimationFrame(processFrame);
   } catch (err) {
-    console.error('相机启动失败:', err);
+    console.error('相机启动失败:', err.name, err.message);
     let msg = '❌ 无法访问相机';
-    if (err.name === 'NotAllowedError') msg = '❌ 相机权限被拒绝\n请在浏览器设置中允许相机权限';
-    else if (err.name === 'NotFoundError') msg = '❌ 未检测到摄像头';
-    else if (err.name === 'NotReadableError') msg = '❌ 摄像头被其他应用占用';
-    else msg = `❌ 相机错误: ${err.message}`;
+    if (err.name === 'NotAllowedError') {
+      msg = '❌ 相机权限被拒绝\n请在地址栏左边点🔒→相机→允许→刷新页面';
+      document.getElementById('camera-help').style.display = 'block';
+    } else if (err.name === 'NotFoundError') {
+      msg = '❌ 未检测到摄像头';
+    } else if (err.name === 'NotReadableError') {
+      msg = '❌ 摄像头被其他应用占用\n请关闭其他使用相机的APP';
+    } else {
+      msg = `❌ 相机错误: ${err.message}`;
+    }
     loadingText.textContent = msg;
     statusModel.textContent = '❌ 相机失败';
     statusModel.className = 'status-pill warn';
-    // 显示在 init-overlay 上（如果还在）
-    if (initOverlay.classList.contains('hidden')) {
-      alert(msg);
-    }
+    // 重置 init-overlay 让用户看到错误信息
+    initOverlay.classList.remove('hidden');
+    initBtn.disabled = false;
+    initBtn.textContent = '重试启动相机';
   }
 }
 
@@ -1385,7 +1413,7 @@ function computeAlignment(landmarks) {
 }
 
 // ==================== 事件绑定 ====================
-initBtn.addEventListener('click', startCamera);
+// initBtn click handler 已在 initMediaPipe 中注册
 btnPrev.addEventListener('click', prevPose);
 btnNext.addEventListener('click', nextPose);
 btnShot.addEventListener('click', () => {
