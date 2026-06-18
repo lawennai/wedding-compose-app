@@ -1,0 +1,1469 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>逐风片场 · 美姿提词器</title>
+<style>
+  :root {
+    --gold: #FFD700;
+    --green: #00FF88;
+    --red: #FF6B6B;
+    --blue: #4FC3F7;
+    --pink: #FF80AB;
+    --bg: #0a0a0f;
+    --panel: rgba(10,10,20,0.90);
+    --text: #e0e0e0;
+    --safe-bottom: env(safe-area-inset-bottom, 0px);
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', sans-serif;
+    overflow: hidden;
+    height: 100dvh; width: 100vw;
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+    user-select: none; -webkit-user-select: none;
+  }
+  #app { position: relative; width: 100%; height: 100dvh; display: flex; flex-direction: column; }
+
+  /* 相机层 */
+  #camera-layer { position: relative; flex: 1; overflow: hidden; background: #000; }
+  video, canvas { position: absolute; top: 0; left: 0; width: 100%; height: 100%; object-fit: cover; }
+  video { display: none; }
+  canvas#overlay { z-index: 2; }
+  canvas#stickman-layer { z-index: 5; pointer-events: none; }
+  canvas#guide-layer { z-index: 4; pointer-events: none; }
+
+  /* 初始化遮罩 */
+  #init-overlay {
+    position: absolute; inset: 0; z-index: 100;
+    background: var(--bg);
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 20px;
+    transition: opacity 0.5s;
+  }
+  #init-overlay.hidden { opacity: 0; pointer-events: none; }
+  #init-overlay h1 { font-size: 28px; color: var(--gold); text-align: center; }
+  #init-overlay p { font-size: 14px; color: rgba(255,255,255,0.5); text-align: center; line-height: 1.6; }
+  #init-btn {
+    background: var(--gold); color: #000; border: none;
+    padding: 16px 48px; border-radius: 28px; font-size: 18px; font-weight: 700;
+    cursor: pointer; font-family: inherit; transition: transform 0.2s;
+  }
+  #init-btn:active { transform: scale(0.96); }
+  #init-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+  #loading-progress { width: 200px; height: 4px; background: rgba(255,255,255,0.1); border-radius: 2px; overflow: hidden; }
+  #loading-progress div { height: 100%; background: var(--gold); width: 0%; transition: width 0.3s; }
+
+  /* 顶部状态栏 */
+  #status-bar {
+    position: absolute; top: 12px; left: 12px; right: 12px; z-index: 10;
+    display: flex; justify-content: space-between; align-items: center; gap: 8px; pointer-events: none;
+  }
+  .status-pill {
+    background: var(--panel); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+    padding: 4px 12px; border-radius: 16px; font-size: 11px; font-weight: 500;
+    border: 1px solid rgba(255,255,255,0.1); white-space: nowrap;
+  }
+  .status-pill.ready { border-color: var(--green); color: var(--green); }
+  .status-pill.loading { border-color: var(--gold); color: var(--gold); }
+  .status-pill.warn { border-color: var(--pink); color: var(--pink); }
+
+  /* 构图就绪边框 */
+  #ready-frame {
+    position: absolute; inset: 0; z-index: 9; pointer-events: none;
+    border: 3px solid transparent; transition: border-color 0.4s, box-shadow 0.4s;
+  }
+  #ready-frame.active {
+    border-color: var(--green);
+    box-shadow: inset 0 0 60px rgba(0,255,136,0.12);
+    animation: framePulse 2s ease-in-out infinite;
+  }
+  @keyframes framePulse {
+    0%, 100% { border-color: var(--green); }
+    50% { border-color: var(--gold); }
+  }
+
+  /* 底部控制区 */
+  #bottom-panel {
+    position: absolute; bottom: 0; left: 0; right: 0; z-index: 20;
+    background: linear-gradient(transparent, rgba(0,0,0,0.92) 25%);
+    padding: 12px 16px calc(16px + var(--safe-bottom));
+    display: flex; flex-direction: column; gap: 10px;
+  }
+
+  /* 美姿信息 */
+  #pose-info {
+    text-align: center; pointer-events: none;
+  }
+  #pose-scene {
+    font-size: 12px; color: var(--gold); text-transform: uppercase; letter-spacing: 2px;
+    margin-bottom: 2px;
+  }
+  #pose-name {
+    font-size: 20px; font-weight: 700; color: #fff;
+    text-shadow: 0 0 20px rgba(255,255,255,0.3);
+  }
+  #pose-hint {
+    font-size: 14px; color: rgba(255,255,255,0.6); margin-top: 2px; min-height: 20px;
+  }
+  #pose-lens {
+    font-size: 12px; color: rgba(255,255,255,0.4); margin-top: 1px;
+  }
+  #pose-progress {
+    font-size: 11px; color: rgba(255,255,255,0.3); margin-top: 2px;
+  }
+
+  /* 翻页按钮区 */
+  #nav-row {
+    display: flex; align-items: center; justify-content: center; gap: 12px;
+  }
+  #nav-row button {
+    background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.15);
+    color: #fff; padding: 12px 20px; border-radius: 20px;
+    font-size: 14px; cursor: pointer; font-family: inherit;
+    transition: all 0.2s; min-width: 60px;
+    backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+  }
+  #nav-row button:active { background: rgba(255,255,255,0.2); transform: scale(0.95); }
+  #btn-prev { font-size: 18px; }
+  #btn-next { font-size: 18px; }
+  #btn-shot {
+    background: var(--green) !important; color: #000 !important;
+    border-color: var(--green) !important; font-weight: 700;
+    font-size: 16px !important; padding: 14px 28px !important;
+  }
+
+  /* 场景切换标签 */
+  #scene-tabs {
+    display: flex; gap: 6px; overflow-x: auto; padding: 0 4px;
+    scrollbar-width: none; -ms-overflow-style: none;
+    justify-content: center;
+  }
+  #scene-tabs::-webkit-scrollbar { display: none; }
+  #scene-tabs button {
+    background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.1);
+    color: rgba(255,255,255,0.6); padding: 6px 12px; border-radius: 14px;
+    font-size: 11px; cursor: pointer; font-family: inherit;
+    white-space: nowrap; transition: all 0.2s;
+  }
+  #scene-tabs button.active {
+    background: var(--gold); color: #000; border-color: var(--gold); font-weight: 600;
+  }
+
+  /* 辅助按钮行 */
+  #aux-row {
+    display: flex; gap: 6px; justify-content: center; flex-wrap: wrap;
+  }
+  #aux-row button {
+    background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.08);
+    color: rgba(255,255,255,0.5); padding: 5px 10px; border-radius: 12px;
+    font-size: 10px; cursor: pointer; font-family: inherit; transition: all 0.2s;
+  }
+  #aux-row button.active { color: var(--gold); border-color: var(--gold); }
+  #aux-row button:active { background: rgba(255,255,255,0.1); }
+
+  /* 响应式 */
+  @media (max-width: 480px) {
+    #pose-name { font-size: 18px; }
+    #pose-hint { font-size: 13px; }
+    #nav-row button { padding: 10px 16px; font-size: 13px; }
+    #btn-shot { font-size: 15px !important; padding: 12px 24px !important; }
+    #scene-tabs button { padding: 5px 10px; font-size: 10px; }
+  }
+</style>
+</head>
+<body>
+<div id="app">
+
+  <!-- 初始化遮罩 -->
+  <div id="init-overlay">
+    <h1>📸 逐风片场</h1>
+    <p>婚礼美姿提词器 · 火柴人实时投影</p>
+    <div id="loading-progress"><div id="progress-bar"></div></div>
+    <p id="loading-text" style="font-size:12px;color:rgba(255,255,255,0.4)">正在加载 AI 模型...</p>
+    <button id="init-btn" disabled>启动相机</button>
+  </div>
+
+  <!-- 就绪边框 -->
+  <div id="ready-frame"></div>
+
+  <!-- 相机层 -->
+  <div id="camera-layer">
+    <video id="video" playsinline autoplay muted></video>
+    <canvas id="overlay"></canvas>
+    <canvas id="stickman-layer"></canvas>
+    <canvas id="guide-layer"></canvas>
+  </div>
+
+  <!-- 顶部状态栏 -->
+  <div id="status-bar">
+    <div class="status-pill loading" id="status-model">模型加载中</div>
+    <div class="status-pill" id="status-pose">姿态: --</div>
+    <div class="status-pill" id="status-fps">FPS: --</div>
+  </div>
+
+  <!-- 底部控制区 -->
+  <div id="bottom-panel">
+    <!-- 场景切换 -->
+    <div id="scene-tabs"></div>
+
+    <!-- 美姿信息 -->
+    <div id="pose-info">
+      <div id="pose-scene"></div>
+      <div id="pose-name"></div>
+      <div id="pose-hint"></div>
+      <div id="pose-lens"></div>
+      <div id="pose-progress"></div>
+    </div>
+
+    <!-- 翻页按钮 -->
+    <div id="nav-row">
+      <button id="btn-prev">◀</button>
+      <button id="btn-shot">📷 可以拍了</button>
+      <button id="btn-next">▶</button>
+    </div>
+
+    <!-- 辅助按钮 -->
+    <div id="aux-row">
+      <button id="btn-seg" class="active">✂️抠图</button>
+      <button id="btn-stickman" class="active">🔥火柴人</button>
+      <button id="btn-compose" class="active">📐构图线</button>
+      <button id="btn-cam-switch">🔄翻转</button>
+      <button id="btn-guide-toggle" class="active">🤖引导</button>
+    </div>
+  </div>
+
+</div>
+
+<script type="module">
+// ╔══════════════════════════════════════════════════════════╗
+// ║  逐风片场 · 婚礼美姿提词器 v2                           ║
+// ║  核心：火柴人投影 + 构图参考线 + 美姿话术 + 焦段提示    ║
+// ╚══════════════════════════════════════════════════════════╝
+
+import { ImageSegmenter, PoseLandmarker, FilesetResolver } from 'https://jsd.cdn.zzko.cn/npm/@mediapipe/tasks-vision@0.10.18/+esm';
+
+// ==================== DOM ====================
+const $ = id => document.getElementById(id);
+const initOverlay = $('init-overlay');
+const initBtn = $('init-btn');
+const progressBar = $('progress-bar');
+const loadingText = $('loading-text');
+const video = $('video');
+const overlayCanvas = $('overlay');
+const stickmanCanvas = $('stickman-layer');
+const guideCanvas = $('guide-layer');
+const overlayCtx = overlayCanvas.getContext('2d');
+const stickmanCtx = stickmanCanvas.getContext('2d');
+const guideCtx = guideCanvas.getContext('2d');
+const readyFrame = $('ready-frame');
+const statusModel = $('status-model');
+const statusPose = $('status-pose');
+const statusFps = $('status-fps');
+const poseScene = $('pose-scene');
+const poseName = $('pose-name');
+const poseHint = $('pose-hint');
+const poseLens = $('pose-lens');
+const poseProgress = $('pose-progress');
+const sceneTabs = $('scene-tabs');
+const btnPrev = $('btn-prev');
+const btnNext = $('btn-next');
+const btnShot = $('btn-shot');
+
+// ==================== 美姿库 ====================
+// 每个美姿：场景、名称、话术、焦段、火柴人骨架坐标（归一化 0-1）、构图参考线
+const POSE_LIBRARY = {
+  // ── 晨袍 ──
+  morning: {
+    label: '🌅 晨袍',
+    poses: [
+      {
+        name: '侧身回眸', hint: '新娘侧坐，回头看镜头，手自然搭腿上', lens: '50mm / f2.0',
+        // 火柴人骨架：每个关节 [x, y]（归一化），连线对 [fromIdx, toIdx]
+        joints: [
+          { id:'head', x:0.42, y:0.22 },
+          { id:'neck', x:0.42, y:0.30 },
+          { id:'l_shoulder', x:0.30, y:0.32 },
+          { id:'r_shoulder', x:0.52, y:0.34 },
+          { id:'l_elbow', x:0.22, y:0.44 },
+          { id:'r_elbow', x:0.56, y:0.42 },
+          { id:'l_wrist', x:0.28, y:0.55 },
+          { id:'r_wrist', x:0.50, y:0.52 },
+          { id:'l_hip', x:0.32, y:0.58 },
+          { id:'r_hip', x:0.48, y:0.60 },
+          { id:'l_knee', x:0.34, y:0.76 },
+          { id:'r_knee', x:0.46, y:0.78 },
+        ],
+        bones: [[0,1],[1,2],[1,3],[2,4],[4,6],[3,5],[5,7],[2,8],[3,9],[8,9],[8,10],[9,11]],
+        // 构图参考线 [x1,y1,x2,y2]（归一化）
+        guides: [
+          { x1:0.33, y1:0.10, x2:0.33, y2:0.90, label:'' }, // 左三分线
+          { x1:0.66, y1:0.10, x2:0.66, y2:0.90, label:'' }, // 右三分线
+        ],
+        // 姿态检测参考（用于对齐判断）
+        checkJoints: ['head','l_shoulder','r_shoulder','l_hip','r_hip'],
+      },
+      {
+        name: '撩发低眉', hint: '新娘低头，一手撩发，一手放膝上', lens: '85mm / f1.8',
+        joints: [
+          { id:'head', x:0.50, y:0.28 },
+          { id:'neck', x:0.50, y:0.36 },
+          { id:'l_shoulder', x:0.36, y:0.40 },
+          { id:'r_shoulder', x:0.64, y:0.40 },
+          { id:'l_elbow', x:0.20, y:0.35 },
+          { id:'r_elbow', x:0.74, y:0.48 },
+          { id:'l_wrist', x:0.30, y:0.26 },
+          { id:'r_wrist', x:0.62, y:0.56 },
+          { id:'l_hip', x:0.38, y:0.62 },
+          { id:'r_hip', x:0.62, y:0.62 },
+          { id:'l_knee', x:0.40, y:0.78 },
+          { id:'r_knee', x:0.60, y:0.78 },
+        ],
+        bones: [[0,1],[1,2],[1,3],[2,4],[4,6],[3,5],[5,7],[2,8],[3,9],[8,9],[8,10],[9,11]],
+        guides: [{ x1:0.50, y1:0.10, x2:0.50, y2:0.90, label:'' }],
+        checkJoints: ['head','l_shoulder','r_shoulder','l_hip','r_hip'],
+      },
+      {
+        name: '慵懒靠窗', hint: '新娘侧靠窗框，身体放松，眼神放远', lens: '35mm / f2.0',
+        joints: [
+          { id:'head', x:0.38, y:0.24 },
+          { id:'neck', x:0.38, y:0.34 },
+          { id:'l_shoulder', x:0.28, y:0.36 },
+          { id:'r_shoulder', x:0.50, y:0.38 },
+          { id:'l_elbow', x:0.22, y:0.50 },
+          { id:'r_elbow', x:0.58, y:0.46 },
+          { id:'l_wrist', x:0.30, y:0.60 },
+          { id:'r_wrist', x:0.48, y:0.54 },
+          { id:'l_hip', x:0.30, y:0.62 },
+          { id:'r_hip', x:0.46, y:0.64 },
+          { id:'l_knee', x:0.32, y:0.78 },
+          { id:'r_knee', x:0.44, y:0.80 },
+        ],
+        bones: [[0,1],[1,2],[1,3],[2,4],[4,6],[3,5],[5,7],[2,8],[3,9],[8,9],[8,10],[9,11]],
+        guides: [{ x1:0.33, y1:0.10, x2:0.33, y2:0.90, label:'' }],
+        checkJoints: ['head','l_shoulder','r_shoulder','l_hip','r_hip'],
+      },
+      {
+        name: '晨袍背影', hint: '新娘背对镜头，侧头露半脸，展示婚纱背部', lens: '50mm / f2.0',
+        joints: [
+          { id:'head', x:0.55, y:0.24 },
+          { id:'neck', x:0.50, y:0.34 },
+          { id:'l_shoulder', x:0.40, y:0.36 },
+          { id:'r_shoulder', x:0.60, y:0.36 },
+          { id:'l_elbow', x:0.34, y:0.48 },
+          { id:'r_elbow', x:0.64, y:0.48 },
+          { id:'l_wrist', x:0.38, y:0.58 },
+          { id:'r_wrist', x:0.60, y:0.58 },
+          { id:'l_hip', x:0.42, y:0.62 },
+          { id:'r_hip', x:0.58, y:0.62 },
+          { id:'l_knee', x:0.44, y:0.80 },
+          { id:'r_knee', x:0.56, y:0.80 },
+        ],
+        bones: [[0,1],[1,2],[1,3],[2,4],[4,6],[3,5],[5,7],[2,8],[3,9],[8,9],[8,10],[9,11]],
+        guides: [{ x1:0.50, y1:0.10, x2:0.50, y2:0.90, label:'' }],
+        checkJoints: ['head','l_shoulder','r_shoulder','l_hip','r_hip'],
+      },
+      {
+        name: '手捧晨袍裙摆', hint: '新娘双手提起裙摆两侧，低头看裙摆', lens: '35mm / f2.8',
+        joints: [
+          { id:'head', x:0.50, y:0.30 },
+          { id:'neck', x:0.50, y:0.38 },
+          { id:'l_shoulder', x:0.34, y:0.42 },
+          { id:'r_shoulder', x:0.66, y:0.42 },
+          { id:'l_elbow', x:0.22, y:0.56 },
+          { id:'r_elbow', x:0.78, y:0.56 },
+          { id:'l_wrist', x:0.18, y:0.68 },
+          { id:'r_wrist', x:0.82, y:0.68 },
+          { id:'l_hip', x:0.38, y:0.62 },
+          { id:'r_hip', x:0.62, y:0.62 },
+          { id:'l_knee', x:0.40, y:0.80 },
+          { id:'r_knee', x:0.60, y:0.80 },
+        ],
+        bones: [[0,1],[1,2],[1,3],[2,4],[4,6],[3,5],[5,7],[2,8],[3,9],[8,9],[8,10],[9,11]],
+        guides: [
+          { x1:0.33, y1:0.10, x2:0.33, y2:0.90, label:'' },
+          { x1:0.66, y1:0.10, x2:0.66, y2:0.90, label:'' },
+        ],
+        checkJoints: ['head','l_shoulder','r_shoulder','l_hip','r_hip'],
+      },
+    ],
+  },
+  // ── 坐床 ──
+  bed: {
+    label: '🛏️ 坐床',
+    poses: [
+      {
+        name: '正面端坐', hint: '新娘正坐床沿，双手交叠放膝上，微笑看镜头', lens: '35mm / f2.0',
+        joints: [
+          { id:'head', x:0.50, y:0.28 },
+          { id:'neck', x:0.50, y:0.36 },
+          { id:'l_shoulder', x:0.38, y:0.40 },
+          { id:'r_shoulder', x:0.62, y:0.40 },
+          { id:'l_elbow', x:0.28, y:0.52 },
+          { id:'r_elbow', x:0.72, y:0.52 },
+          { id:'l_wrist', x:0.38, y:0.60 },
+          { id:'r_wrist', x:0.62, y:0.60 },
+          { id:'l_hip', x:0.40, y:0.60 },
+          { id:'r_hip', x:0.60, y:0.60 },
+          { id:'l_knee', x:0.38, y:0.78 },
+          { id:'r_knee', x:0.62, y:0.78 },
+        ],
+        bones: [[0,1],[1,2],[1,3],[2,4],[4,6],[3,5],[5,7],[2,8],[3,9],[8,9],[8,10],[9,11]],
+        guides: [
+          { x1:0.33, y1:0.15, x2:0.33, y2:0.90, label:'' },
+          { x1:0.66, y1:0.15, x2:0.66, y2:0.90, label:'' },
+          { x1:0.10, y1:0.50, x2:0.90, y2:0.50, label:'' },
+        ],
+        checkJoints: ['head','l_shoulder','r_shoulder','l_hip','r_hip'],
+      },
+      {
+        name: '侧坐抱膝', hint: '新娘侧坐床沿，双手环抱膝盖，温柔看远方', lens: '50mm / f1.8',
+        joints: [
+          { id:'head', x:0.42, y:0.30 },
+          { id:'neck', x:0.42, y:0.38 },
+          { id:'l_shoulder', x:0.30, y:0.42 },
+          { id:'r_shoulder', x:0.52, y:0.44 },
+          { id:'l_elbow', x:0.20, y:0.54 },
+          { id:'r_elbow', x:0.56, y:0.50 },
+          { id:'l_wrist', x:0.28, y:0.64 },
+          { id:'r_wrist', x:0.48, y:0.62 },
+          { id:'l_hip', x:0.32, y:0.62 },
+          { id:'r_hip', x:0.48, y:0.64 },
+          { id:'l_knee', x:0.38, y:0.72 },
+          { id:'r_knee', x:0.50, y:0.74 },
+        ],
+        bones: [[0,1],[1,2],[1,3],[2,4],[4,6],[3,5],[5,7],[2,8],[3,9],[8,9],[8,10],[9,11]],
+        guides: [{ x1:0.42, y1:0.15, x2:0.42, y2:0.90, label:'' }],
+        checkJoints: ['head','l_shoulder','r_shoulder','l_hip','r_hip'],
+      },
+      {
+        name: '单手撑床', hint: '新娘一手撑床面，一手自然放大腿，身体微侧', lens: '35mm / f2.0',
+        joints: [
+          { id:'head', x:0.48, y:0.30 },
+          { id:'neck', x:0.48, y:0.38 },
+          { id:'l_shoulder', x:0.36, y:0.40 },
+          { id:'r_shoulder', x:0.58, y:0.42 },
+          { id:'l_elbow', x:0.22, y:0.50 },
+          { id:'r_elbow', x:0.66, y:0.48 },
+          { id:'l_wrist', x:0.14, y:0.56 },
+          { id:'r_wrist', x:0.56, y:0.56 },
+          { id:'l_hip', x:0.38, y:0.62 },
+          { id:'r_hip', x:0.58, y:0.62 },
+          { id:'l_knee', x:0.36, y:0.80 },
+          { id:'r_knee', x:0.60, y:0.80 },
+        ],
+        bones: [[0,1],[1,2],[1,3],[2,4],[4,6],[3,5],[5,7],[2,8],[3,9],[8,9],[8,10],[9,11]],
+        guides: [
+          { x1:0.33, y1:0.15, x2:0.33, y2:0.90, label:'' },
+          { x1:0.66, y1:0.15, x2:0.66, y2:0.90, label:'' },
+        ],
+        checkJoints: ['head','l_shoulder','r_shoulder','l_hip','r_hip'],
+      },
+      {
+        name: '低头系鞋/穿鞋', hint: '新娘低头弯腰，手伸向脚部，展示婚纱细节', lens: '50mm / f2.0',
+        joints: [
+          { id:'head', x:0.50, y:0.42 },
+          { id:'neck', x:0.50, y:0.48 },
+          { id:'l_shoulder', x:0.38, y:0.52 },
+          { id:'r_shoulder', x:0.62, y:0.52 },
+          { id:'l_elbow', x:0.28, y:0.66 },
+          { id:'r_elbow', x:0.72, y:0.66 },
+          { id:'l_wrist', x:0.34, y:0.78 },
+          { id:'r_wrist', x:0.66, y:0.78 },
+          { id:'l_hip', x:0.40, y:0.64 },
+          { id:'r_hip', x:0.60, y:0.64 },
+          { id:'l_knee', x:0.38, y:0.82 },
+          { id:'r_knee', x:0.62, y:0.82 },
+        ],
+        bones: [[0,1],[1,2],[1,3],[2,4],[4,6],[3,5],[5,7],[2,8],[3,9],[8,9],[8,10],[9,11]],
+        guides: [{ x1:0.50, y1:0.20, x2:0.50, y2:0.90, label:'' }],
+        checkJoints: ['head','l_shoulder','r_shoulder','l_hip','r_hip'],
+      },
+      {
+        name: '回眸一笑', hint: '新娘坐床，身体微侧，回头对镜头笑', lens: '85mm / f1.8',
+        joints: [
+          { id:'head', x:0.56, y:0.26 },
+          { id:'neck', x:0.50, y:0.34 },
+          { id:'l_shoulder', x:0.36, y:0.38 },
+          { id:'r_shoulder', x:0.60, y:0.36 },
+          { id:'l_elbow', x:0.28, y:0.48 },
+          { id:'r_elbow', x:0.66, y:0.44 },
+          { id:'l_wrist', x:0.32, y:0.58 },
+          { id:'r_wrist', x:0.58, y:0.52 },
+          { id:'l_hip', x:0.38, y:0.60 },
+          { id:'r_hip', x:0.56, y:0.60 },
+          { id:'l_knee', x:0.40, y:0.78 },
+          { id:'r_knee', x:0.54, y:0.78 },
+        ],
+        bones: [[0,1],[1,2],[1,3],[2,4],[4,6],[3,5],[5,7],[2,8],[3,9],[8,9],[8,10],[9,11]],
+        guides: [{ x1:0.56, y1:0.10, x2:0.56, y2:0.90, label:'' }],
+        checkJoints: ['head','l_shoulder','r_shoulder','l_hip','r_hip'],
+      },
+    ],
+  },
+  // ── 出门纱/秀禾 ──
+  dress: {
+    label: '👗 出门纱',
+    poses: [
+      {
+        name: '手捧花正面', hint: '新娘双手捧花置胸前，身体正对镜头，微笑', lens: '50mm / f2.0',
+        joints: [
+          { id:'head', x:0.50, y:0.22 },
+          { id:'neck', x:0.50, y:0.32 },
+          { id:'l_shoulder', x:0.38, y:0.34 },
+          { id:'r_shoulder', x:0.62, y:0.34 },
+          { id:'l_elbow', x:0.30, y:0.44 },
+          { id:'r_elbow', x:0.70, y:0.44 },
+          { id:'l_wrist', x:0.40, y:0.50 },
+          { id:'r_wrist', x:0.60, y:0.50 },
+          { id:'l_hip', x:0.40, y:0.60 },
+          { id:'r_hip', x:0.60, y:0.60 },
+          { id:'l_knee', x:0.42, y:0.80 },
+          { id:'r_knee', x:0.58, y:0.80 },
+        ],
+        bones: [[0,1],[1,2],[1,3],[2,4],[4,6],[3,5],[5,7],[2,8],[3,9],[8,9],[8,10],[9,11]],
+        guides: [
+          { x1:0.33, y1:0.10, x2:0.33, y2:0.90, label:'' },
+          { x1:0.66, y1:0.10, x2:0.66, y2:0.90, label:'' },
+        ],
+        checkJoints: ['head','l_shoulder','r_shoulder','l_hip','r_hip'],
+      },
+      {
+        name: '侧身看花', hint: '新娘侧身站立，低头看手中捧花，温柔自然', lens: '85mm / f1.8',
+        joints: [
+          { id:'head', x:0.42, y:0.26 },
+          { id:'neck', x:0.42, y:0.34 },
+          { id:'l_shoulder', x:0.30, y:0.38 },
+          { id:'r_shoulder', x:0.52, y:0.40 },
+          { id:'l_elbow', x:0.24, y:0.46 },
+          { id:'r_elbow', x:0.56, y:0.44 },
+          { id:'l_wrist', x:0.34, y:0.50 },
+          { id:'r_wrist', x:0.48, y:0.50 },
+          { id:'l_hip', x:0.32, y:0.60 },
+          { id:'r_hip', x:0.48, y:0.62 },
+          { id:'l_knee', x:0.34, y:0.80 },
+          { id:'r_knee', x:0.46, y:0.82 },
+        ],
+        bones: [[0,1],[1,2],[1,3],[2,4],[4,6],[3,5],[5,7],[2,8],[3,9],[8,9],[8,10],[9,11]],
+        guides: [{ x1:0.42, y1:0.10, x2:0.42, y2:0.90, label:'' }],
+        checkJoints: ['head','l_shoulder','r_shoulder','l_hip','r_hip'],
+      },
+      {
+        name: '裙摆展开', hint: '新娘双手微提裙摆两侧，低头看裙摆，展示婚纱', lens: '35mm / f2.8',
+        joints: [
+          { id:'head', x:0.50, y:0.28 },
+          { id:'neck', x:0.50, y:0.36 },
+          { id:'l_shoulder', x:0.36, y:0.40 },
+          { id:'r_shoulder', x:0.64, y:0.40 },
+          { id:'l_elbow', x:0.20, y:0.54 },
+          { id:'r_elbow', x:0.80, y:0.54 },
+          { id:'l_wrist', x:0.16, y:0.66 },
+          { id:'r_wrist', x:0.84, y:0.66 },
+          { id:'l_hip', x:0.38, y:0.62 },
+          { id:'r_hip', x:0.62, y:0.62 },
+          { id:'l_knee', x:0.40, y:0.80 },
+          { id:'r_knee', x:0.60, y:0.80 },
+        ],
+        bones: [[0,1],[1,2],[1,3],[2,4],[4,6],[3,5],[5,7],[2,8],[3,9],[8,9],[8,10],[9,11]],
+        guides: [
+          { x1:0.33, y1:0.10, x2:0.33, y2:0.90, label:'' },
+          { x1:0.66, y1:0.10, x2:0.66, y2:0.90, label:'' },
+        ],
+        checkJoints: ['head','l_shoulder','r_shoulder','l_hip','r_hip'],
+      },
+      {
+        name: '回眸看镜头', hint: '新娘背身走几步，回头看向镜头，动态抓拍', lens: '50mm / f2.0',
+        joints: [
+          { id:'head', x:0.56, y:0.22 },
+          { id:'neck', x:0.52, y:0.30 },
+          { id:'l_shoulder', x:0.40, y:0.32 },
+          { id:'r_shoulder', x:0.62, y:0.34 },
+          { id:'l_elbow', x:0.34, y:0.44 },
+          { id:'r_elbow', x:0.68, y:0.42 },
+          { id:'l_wrist', x:0.38, y:0.54 },
+          { id:'r_wrist', x:0.60, y:0.50 },
+          { id:'l_hip', x:0.42, y:0.58 },
+          { id:'r_hip', x:0.58, y:0.60 },
+          { id:'l_knee', x:0.40, y:0.78 },
+          { id:'r_knee', x:0.56, y:0.80 },
+        ],
+        bones: [[0,1],[1,2],[1,3],[2,4],[4,6],[3,5],[5,7],[2,8],[3,9],[8,9],[8,10],[9,11]],
+        guides: [{ x1:0.56, y1:0.10, x2:0.56, y2:0.90, label:'' }],
+        checkJoints: ['head','l_shoulder','r_shoulder','l_hip','r_hip'],
+      },
+      {
+        name: '倚门而立', hint: '新娘侧靠门框，一手自然下垂，一手轻触门框', lens: '35mm / f2.0',
+        joints: [
+          { id:'head', x:0.40, y:0.22 },
+          { id:'neck', x:0.40, y:0.30 },
+          { id:'l_shoulder', x:0.28, y:0.32 },
+          { id:'r_shoulder', x:0.52, y:0.34 },
+          { id:'l_elbow', x:0.22, y:0.44 },
+          { id:'r_elbow', x:0.60, y:0.40 },
+          { id:'l_wrist', x:0.28, y:0.54 },
+          { id:'r_wrist', x:0.52, y:0.46 },
+          { id:'l_hip', x:0.30, y:0.60 },
+          { id:'r_hip', x:0.48, y:0.60 },
+          { id:'l_knee', x:0.32, y:0.80 },
+          { id:'r_knee', x:0.46, y:0.80 },
+        ],
+        bones: [[0,1],[1,2],[1,3],[2,4],[4,6],[3,5],[5,7],[2,8],[3,9],[8,9],[8,10],[9,11]],
+        guides: [{ x1:0.33, y1:0.10, x2:0.33, y2:0.90, label:'' }],
+        checkJoints: ['head','l_shoulder','r_shoulder','l_hip','r_hip'],
+      },
+    ],
+  },
+  // ── 仪式/婚礼堂 ──
+  ceremony: {
+    label: '💒 仪式',
+    poses: [
+      {
+        name: '新娘独站舞台', hint: '新娘独站舞台中央，双手自然下垂或轻握，目视前方', lens: '50mm / f2.0',
+        joints: [
+          { id:'head', x:0.50, y:0.18 },
+          { id:'neck', x:0.50, y:0.26 },
+          { id:'l_shoulder', x:0.38, y:0.30 },
+          { id:'r_shoulder', x:0.62, y:0.30 },
+          { id:'l_elbow', x:0.30, y:0.40 },
+          { id:'r_elbow', x:0.70, y:0.40 },
+          { id:'l_wrist', x:0.32, y:0.50 },
+          { id:'r_wrist', x:0.68, y:0.50 },
+          { id:'l_hip', x:0.40, y:0.55 },
+          { id:'r_hip', x:0.60, y:0.55 },
+          { id:'l_knee', x:0.42, y:0.78 },
+          { id:'r_knee', x:0.58, y:0.78 },
+        ],
+        bones: [[0,1],[1,2],[1,3],[2,4],[4,6],[3,5],[5,7],[2,8],[3,9],[8,9],[8,10],[9,11]],
+        guides: [
+          { x1:0.33, y1:0.10, x2:0.33, y2:0.90, label:'' },
+          { x1:0.66, y1:0.10, x2:0.66, y2:0.90, label:'' },
+          { x1:0.10, y1:0.26, x2:0.90, y2:0.26, label:'眼平线' },
+        ],
+        checkJoints: ['head','l_shoulder','r_shoulder','l_hip','r_hip'],
+      },
+      {
+        name: '手挽父亲入场', hint: '新娘挽父亲手臂，身体微侧，面带微笑', lens: '35mm / f2.0',
+        joints: [
+          { id:'head', x:0.45, y:0.22 },
+          { id:'neck', x:0.45, y:0.30 },
+          { id:'l_shoulder', x:0.34, y:0.32 },
+          { id:'r_shoulder', x:0.56, y:0.34 },
+          { id:'l_elbow', x:0.26, y:0.42 },
+          { id:'r_elbow', x:0.62, y:0.40 },
+          { id:'l_wrist', x:0.30, y:0.52 },
+          { id:'r_wrist', x:0.54, y:0.48 },
+          { id:'l_hip', x:0.36, y:0.60 },
+          { id:'r_hip', x:0.52, y:0.60 },
+          { id:'l_knee', x:0.38, y:0.80 },
+          { id:'r_knee', x:0.50, y:0.80 },
+        ],
+        bones: [[0,1],[1,2],[1,3],[2,4],[4,6],[3,5],[5,7],[2,8],[3,9],[8,9],[8,10],[9,11]],
+        guides: [{ x1:0.45, y1:0.10, x2:0.45, y2:0.90, label:'' }],
+        checkJoints: ['head','l_shoulder','r_shoulder','l_hip','r_hip'],
+      },
+      {
+        name: '交接时刻', hint: '新娘与新郎面对面，父亲将新娘手交给新郎', lens: '50mm / f2.0',
+        joints: [
+          { id:'head', x:0.45, y:0.24 },
+          { id:'neck', x:0.45, y:0.32 },
+          { id:'l_shoulder', x:0.34, y:0.34 },
+          { id:'r_shoulder', x:0.56, y:0.34 },
+          { id:'l_elbow', x:0.28, y:0.44 },
+          { id:'r_elbow', x:0.62, y:0.40 },
+          { id:'l_wrist', x:0.36, y:0.50 },
+          { id:'r_wrist', x:0.58, y:0.46 },
+          { id:'l_hip', x:0.36, y:0.60 },
+          { id:'r_hip', x:0.54, y:0.60 },
+          { id:'l_knee', x:0.38, y:0.80 },
+          { id:'r_knee', x:0.52, y:0.80 },
+        ],
+        bones: [[0,1],[1,2],[1,3],[2,4],[4,6],[3,5],[5,7],[2,8],[3,9],[8,9],[8,10],[9,11]],
+        guides: [{ x1:0.50, y1:0.10, x2:0.50, y2:0.90, label:'中心' }],
+        checkJoints: ['head','l_shoulder','r_shoulder','l_hip','r_hip'],
+      },
+      {
+        name: '交换戒指特写', hint: '新娘伸手，新郎戴戒指，聚焦手部', lens: '85mm / f1.8',
+        joints: [
+          { id:'head', x:0.50, y:0.42 },
+          { id:'neck', x:0.50, y:0.48 },
+          { id:'l_shoulder', x:0.38, y:0.52 },
+          { id:'r_shoulder', x:0.62, y:0.52 },
+          { id:'l_elbow', x:0.30, y:0.60 },
+          { id:'r_elbow', x:0.70, y:0.58 },
+          { id:'l_wrist', x:0.42, y:0.66 },
+          { id:'r_wrist', x:0.58, y:0.64 },
+          { id:'l_hip', x:0.40, y:0.66 },
+          { id:'r_hip', x:0.60, y:0.66 },
+          { id:'l_knee', x:0.42, y:0.84 },
+          { id:'r_knee', x:0.58, y:0.84 },
+        ],
+        bones: [[0,1],[1,2],[1,3],[2,4],[4,6],[3,5],[5,7],[2,8],[3,9],[8,9],[8,10],[9,11]],
+        guides: [
+          { x1:0.40, y1:0.55, x2:0.60, y2:0.55, label:'手部焦点区' },
+        ],
+        checkJoints: ['head','l_shoulder','r_shoulder'],
+      },
+      {
+        name: '拥吻瞬间', hint: '新郎新娘拥抱接吻，新娘闭眼，身体微后仰', lens: '50mm / f2.0',
+        joints: [
+          { id:'head', x:0.50, y:0.22 },
+          { id:'neck', x:0.50, y:0.32 },
+          { id:'l_shoulder', x:0.36, y:0.36 },
+          { id:'r_shoulder', x:0.64, y:0.36 },
+          { id:'l_elbow', x:0.26, y:0.44 },
+          { id:'r_elbow', x:0.74, y:0.44 },
+          { id:'l_wrist', x:0.34, y:0.50 },
+          { id:'r_wrist', x:0.66, y:0.50 },
+          { id:'l_hip', x:0.40, y:0.60 },
+          { id:'r_hip', x:0.60, y:0.60 },
+          { id:'l_knee', x:0.42, y:0.80 },
+          { id:'r_knee', x:0.58, y:0.80 },
+        ],
+        bones: [[0,1],[1,2],[1,3],[2,4],[4,6],[3,5],[5,7],[2,8],[3,9],[8,9],[8,10],[9,11]],
+        guides: [{ x1:0.50, y1:0.10, x2:0.50, y2:0.90, label:'' }],
+        checkJoints: ['head','l_shoulder','r_shoulder','l_hip','r_hip'],
+      },
+      {
+        name: '举杯敬酒', hint: '新娘单手举杯，身体微侧，另一手自然下垂', lens: '50mm / f2.0',
+        joints: [
+          { id:'head', x:0.48, y:0.22 },
+          { id:'neck', x:0.48, y:0.30 },
+          { id:'l_shoulder', x:0.36, y:0.34 },
+          { id:'r_shoulder', x:0.60, y:0.32 },
+          { id:'l_elbow', x:0.28, y:0.44 },
+          { id:'r_elbow', x:0.68, y:0.26 },
+          { id:'l_wrist', x:0.30, y:0.54 },
+          { id:'r_wrist', x:0.64, y:0.18 },
+          { id:'l_hip', x:0.38, y:0.60 },
+          { id:'r_hip', x:0.58, y:0.58 },
+          { id:'l_knee', x:0.40, y:0.80 },
+          { id:'r_knee', x:0.56, y:0.80 },
+        ],
+        bones: [[0,1],[1,2],[1,3],[2,4],[4,6],[3,5],[5,7],[2,8],[3,9],[8,9],[8,10],[9,11]],
+        guides: [
+          { x1:0.33, y1:0.10, x2:0.33, y2:0.90, label:'' },
+          { x1:0.66, y1:0.10, x2:0.66, y2:0.90, label:'' },
+        ],
+        checkJoints: ['head','l_shoulder','r_shoulder','l_hip','r_hip'],
+      },
+    ],
+  },
+  // ── 外景/摆拍 ──
+  outdoor: {
+    label: '🌿 外景',
+    poses: [
+      {
+        name: '逆光全身', hint: '新娘站立，逆光拍摄，身体微侧，看远方', lens: '85mm / f1.8',
+        joints: [
+          { id:'head', x:0.45, y:0.18 },
+          { id:'neck', x:0.45, y:0.26 },
+          { id:'l_shoulder', x:0.34, y:0.28 },
+          { id:'r_shoulder', x:0.56, y:0.30 },
+          { id:'l_elbow', x:0.28, y:0.40 },
+          { id:'r_elbow', x:0.62, y:0.38 },
+          { id:'l_wrist', x:0.30, y:0.50 },
+          { id:'r_wrist', x:0.58, y:0.48 },
+          { id:'l_hip', x:0.36, y:0.55 },
+          { id:'r_hip', x:0.54, y:0.55 },
+          { id:'l_knee', x:0.38, y:0.78 },
+          { id:'r_knee', x:0.52, y:0.78 },
+        ],
+        bones: [[0,1],[1,2],[1,3],[2,4],[4,6],[3,5],[5,7],[2,8],[3,9],[8,9],[8,10],[9,11]],
+        guides: [
+          { x1:0.33, y1:0.10, x2:0.33, y2:0.90, label:'' },
+          { x1:0.66, y1:0.10, x2:0.66, y2:0.90, label:'' },
+        ],
+        checkJoints: ['head','l_shoulder','r_shoulder','l_hip','r_hip'],
+      },
+      {
+        name: '草地坐姿', hint: '新娘坐草地上，裙摆自然铺开，双手撑地', lens: '35mm / f2.8',
+        joints: [
+          { id:'head', x:0.50, y:0.34 },
+          { id:'neck', x:0.50, y:0.42 },
+          { id:'l_shoulder', x:0.36, y:0.46 },
+          { id:'r_shoulder', x:0.64, y:0.46 },
+          { id:'l_elbow', x:0.22, y:0.56 },
+          { id:'r_elbow', x:0.78, y:0.56 },
+          { id:'l_wrist', x:0.16, y:0.62 },
+          { id:'r_wrist', x:0.84, y:0.62 },
+          { id:'l_hip', x:0.38, y:0.62 },
+          { id:'r_hip', x:0.62, y:0.62 },
+          { id:'l_knee', x:0.30, y:0.76 },
+          { id:'r_knee', x:0.70, y:0.76 },
+        ],
+        bones: [[0,1],[1,2],[1,3],[2,4],[4,6],[3,5],[5,7],[2,8],[3,9],[8,9],[8,10],[9,11]],
+        guides: [
+          { x1:0.50, y1:0.20, x2:0.50, y2:0.90, label:'' },
+          { x1:0.10, y1:0.62, x2:0.90, y2:0.62, label:'裙摆线' },
+        ],
+        checkJoints: ['head','l_shoulder','r_shoulder','l_hip','r_hip'],
+      },
+      {
+        name: '奔跑回眸', hint: '新娘提裙小跑，回头看镜头，动态抓拍', lens: '50mm / f2.0',
+        joints: [
+          { id:'head', x:0.54, y:0.24 },
+          { id:'neck', x:0.50, y:0.32 },
+          { id:'l_shoulder', x:0.38, y:0.34 },
+          { id:'r_shoulder', x:0.60, y:0.36 },
+          { id:'l_elbow', x:0.32, y:0.44 },
+          { id:'r_elbow', x:0.66, y:0.42 },
+          { id:'l_wrist', x:0.36, y:0.54 },
+          { id:'r_wrist', x:0.58, y:0.50 },
+          { id:'l_hip', x:0.40, y:0.58 },
+          { id:'r_hip', x:0.56, y:0.60 },
+          { id:'l_knee', x:0.36, y:0.76 },
+          { id:'r_knee', x:0.58, y:0.78 },
+        ],
+        bones: [[0,1],[1,2],[1,3],[2,4],[4,6],[3,5],[5,7],[2,8],[3,9],[8,9],[8,10],[9,11]],
+        guides: [{ x1:0.54, y1:0.10, x2:0.54, y2:0.90, label:'' }],
+        checkJoints: ['head','l_shoulder','r_shoulder','l_hip','r_hip'],
+      },
+      {
+        name: '花丛侧身', hint: '新娘站在花丛旁，侧身45°，手轻触花朵', lens: '85mm / f1.8',
+        joints: [
+          { id:'head', x:0.44, y:0.22 },
+          { id:'neck', x:0.44, y:0.30 },
+          { id:'l_shoulder', x:0.32, y:0.34 },
+          { id:'r_shoulder', x:0.56, y:0.36 },
+          { id:'l_elbow', x:0.26, y:0.44 },
+          { id:'r_elbow', x:0.62, y:0.40 },
+          { id:'l_wrist', x:0.30, y:0.54 },
+          { id:'r_wrist', x:0.54, y:0.48 },
+          { id:'l_hip', x:0.34, y:0.60 },
+          { id:'r_hip', x:0.52, y:0.60 },
+          { id:'l_knee', x:0.36, y:0.80 },
+          { id:'r_knee', x:0.50, y:0.80 },
+        ],
+        bones: [[0,1],[1,2],[1,3],[2,4],[4,6],[3,5],[5,7],[2,8],[3,9],[8,9],[8,10],[9,11]],
+        guides: [{ x1:0.33, y1:0.10, x2:0.33, y2:0.90, label:'' }],
+        checkJoints: ['head','l_shoulder','r_shoulder','l_hip','r_hip'],
+      },
+      {
+        name: '头纱飘扬', hint: '新娘单手轻扬头纱，逆光拍摄，身体微侧', lens: '50mm / f2.0',
+        joints: [
+          { id:'head', x:0.48, y:0.22 },
+          { id:'neck', x:0.48, y:0.30 },
+          { id:'l_shoulder', x:0.36, y:0.32 },
+          { id:'r_shoulder', x:0.60, y:0.34 },
+          { id:'l_elbow', x:0.28, y:0.44 },
+          { id:'r_elbow', x:0.68, y:0.28 },
+          { id:'l_wrist', x:0.30, y:0.54 },
+          { id:'r_wrist', x:0.64, y:0.16 },
+          { id:'l_hip', x:0.38, y:0.60 },
+          { id:'r_hip', x:0.58, y:0.58 },
+          { id:'l_knee', x:0.40, y:0.80 },
+          { id:'r_knee', x:0.56, y:0.80 },
+        ],
+        bones: [[0,1],[1,2],[1,3],[2,4],[4,6],[3,5],[5,7],[2,8],[3,9],[8,9],[8,10],[9,11]],
+        guides: [
+          { x1:0.33, y1:0.10, x2:0.33, y2:0.90, label:'' },
+          { x1:0.66, y1:0.10, x2:0.66, y2:0.90, label:'' },
+        ],
+        checkJoints: ['head','l_shoulder','r_shoulder','l_hip','r_hip'],
+      },
+    ],
+  },
+};
+
+// ==================== 应用状态 ====================
+let segmenter = null;
+let poseLandmarker = null;
+let stream = null;
+let facingMode = 'environment';
+let showSeg = true;
+let showStickman = true;
+let showCompose = true;
+let showGuide = true;
+
+// 当前美姿索引
+const sceneKeys = ['morning', 'bed', 'dress', 'ceremony', 'outdoor'];
+let currentScene = 'morning';
+let currentPoseIdx = 0;
+
+let lastVideoTime = -1;
+let fpsTime = performance.now();
+let frameCount = 0;
+let lastPoseResult = null;
+let alignmentScore = 0; // 0-1，姿态对齐度
+
+// ==================== 美姿辅助函数 ====================
+function getCurrentPose() {
+  const scene = POSE_LIBRARY[currentScene];
+  return scene.poses[currentPoseIdx];
+}
+function getScenePoseCount() {
+  return POSE_LIBRARY[currentScene].poses.length;
+}
+
+function updatePoseDisplay() {
+  const pose = getCurrentPose();
+  const scene = POSE_LIBRARY[currentScene];
+  poseScene.textContent = scene.label;
+  poseName.textContent = pose.name;
+  poseHint.textContent = `💬 ${pose.hint}`;
+  poseLens.textContent = `📷 ${pose.lens}`;
+  poseProgress.textContent = `${currentPoseIdx + 1} / ${scene.poses.length}`;
+}
+
+function nextPose() {
+  const max = getScenePoseCount();
+  currentPoseIdx = (currentPoseIdx + 1) % max;
+  updatePoseDisplay();
+}
+
+function prevPose() {
+  const max = getScenePoseCount();
+  currentPoseIdx = (currentPoseIdx - 1 + max) % max;
+  updatePoseDisplay();
+}
+
+function switchScene(key) {
+  currentScene = key;
+  currentPoseIdx = 0;
+  updatePoseDisplay();
+  renderSceneTabs();
+}
+
+function renderSceneTabs() {
+  sceneTabs.innerHTML = '';
+  for (const key of sceneKeys) {
+    const btn = document.createElement('button');
+    btn.textContent = POSE_LIBRARY[key].label;
+    if (key === currentScene) btn.classList.add('active');
+    btn.addEventListener('click', () => switchScene(key));
+    sceneTabs.appendChild(btn);
+  }
+}
+
+// ==================== 初始化 MediaPipe ====================
+async function initMediaPipe() {
+  loadingText.textContent = '正在加载视觉模型...';
+  progressBar.style.width = '20%';
+  const vision = await FilesetResolver.forVisionTasks(
+    'https://jsd.cdn.zzko.cn/npm/@mediapipe/tasks-vision@0.10.18/wasm'
+  );
+  progressBar.style.width = '50%';
+  loadingText.textContent = '正在加载人像分割...';
+
+  segmenter = await ImageSegmenter.createFromOptions(vision, {
+    baseOptions: {
+      modelAssetPath: 'https://jsd.cdn.zzko.cn/gh/google-ai-edge/mediapipe-models@image_segmenter/selfie_multiclass_256x256/float32/latest/selfie_multiclass_256x256.tflite',
+      delegate: 'GPU',
+    },
+    runningMode: 'VIDEO',
+    outputCategoryMask: false,
+    outputConfidenceMasks: true,
+  });
+  progressBar.style.width = '75%';
+  loadingText.textContent = '正在加载姿态检测...';
+
+  poseLandmarker = await PoseLandmarker.createFromOptions(vision, {
+    baseOptions: {
+      modelAssetPath: 'https://jsd.cdn.zzko.cn/gh/google-ai-edge/mediapipe-models@pose_landmarker/pose_landmarker_lite/float16/latest/pose_landmarker_lite.task',
+      delegate: 'GPU',
+    },
+    runningMode: 'VIDEO',
+    numPoses: 3,
+  });
+
+  progressBar.style.width = '100%';
+  loadingText.textContent = '模型就绪！';
+  statusModel.textContent = '✅ 就绪';
+  statusModel.className = 'status-pill ready';
+  initBtn.disabled = false;
+  initBtn.textContent = '启动相机';
+}
+
+// ==================== 摄像头设备管理 ====================
+let availableCameras = [];
+let currentCameraId = null;
+
+async function enumerateCameras() {
+  try {
+    const devices = await navigator.mediaDevices.enumerateDevices();
+    availableCameras = devices.filter(d => d.kind === 'videoinput');
+    return availableCameras;
+  } catch (e) {
+    console.warn('枚举摄像头失败:', e);
+    return [];
+  }
+}
+
+function getCameraLabel(device) {
+  if (!device.label) return `摄像头 ${availableCameras.indexOf(device) + 1}`;
+  const label = device.label.toLowerCase();
+  // 识别 A7M4 / 索尼相机
+  if (label.includes('sony') || label.includes('ilce') || label.includes('a7')) return '📷 Sony A7M4';
+  if (label.includes('usb') && label.includes('video')) return '📷 USB 相机';
+  if (label.includes('back') || label.includes('后') || device.label.includes('environment')) return '📱 后置摄像头';
+  if (label.includes('front') || label.includes('前') || device.label.includes('user')) return '🤳 前置摄像头';
+  if (label.includes('hdmi')) return '📷 HDMI 采集';
+  return device.label.substring(0, 30);
+}
+
+// ==================== 启动相机 ====================
+async function startCamera(deviceId = null) {
+  try {
+    // 先枚举所有摄像头
+    await enumerateCameras();
+
+    let constraints;
+    if (deviceId) {
+      // 指定设备
+      constraints = {
+        video: {
+          deviceId: { exact: deviceId },
+          width: { ideal: 1920 },
+          height: { ideal: 1080 },
+        },
+        audio: false,
+      };
+    } else {
+      // 优先找 USB/外接摄像头（A7M4），找不到再用手机摄像头
+      const usbCam = availableCameras.find(d => {
+        const l = (d.label || '').toLowerCase();
+        return l.includes('usb') || l.includes('sony') || l.includes('ilce') || l.includes('a7') || l.includes('hdmi');
+      });
+      if (usbCam) {
+        currentCameraId = usbCam.deviceId;
+        constraints = {
+          video: {
+            deviceId: { exact: usbCam.deviceId },
+            width: { ideal: 1920 },
+            height: { ideal: 1080 },
+          },
+          audio: false,
+        };
+      } else {
+        constraints = {
+          video: { facingMode, width: { ideal: 1280 }, height: { ideal: 720 } },
+          audio: false,
+        };
+      }
+    }
+
+    if (stream) stream.getTracks().forEach(t => t.stop());
+    stream = await navigator.mediaDevices.getUserMedia(constraints);
+    video.srcObject = stream;
+    await video.play();
+    await new Promise(r => {
+      if (video.videoWidth > 0) r();
+      else video.addEventListener('loadedmetadata', r, { once: true });
+    });
+
+    // 检测当前使用的摄像头
+    const track = stream.getVideoTracks()[0];
+    if (track) {
+      const settings = track.getSettings();
+      currentCameraId = settings.deviceId;
+      const camDevice = availableCameras.find(d => d.deviceId === currentCameraId);
+      const label = camDevice ? getCameraLabel(camDevice) : '摄像头';
+      statusModel.textContent = `✅ ${label}`;
+    } else {
+      statusModel.textContent = '✅ 运行中';
+    }
+    statusModel.className = 'status-pill ready';
+
+    resizeCanvases();
+    initOverlay.classList.add('hidden');
+    updatePoseDisplay();
+    requestAnimationFrame(processFrame);
+  } catch (err) {
+    console.error('相机启动失败:', err);
+    loadingText.textContent = '❌ 无法访问相机，请检查权限';
+    statusModel.textContent = '❌ 相机失败';
+    statusModel.className = 'status-pill warn';
+  }
+}
+
+function resizeCanvases() {
+  const w = video.videoWidth;
+  const h = video.videoHeight;
+  [overlayCanvas, stickmanCanvas, guideCanvas].forEach(c => { c.width = w; c.height = h; });
+}
+
+// 切换摄像头：在所有可用设备间轮换
+async function switchCamera() {
+  await enumerateCameras();
+  if (availableCameras.length <= 1) {
+    // 只有一个摄像头，切换前后摄
+    facingMode = facingMode === 'environment' ? 'user' : 'environment';
+    if (stream) stream.getTracks().forEach(t => t.stop());
+    await startCamera();
+    return;
+  }
+  // 多个摄像头：轮换
+  const currentIdx = availableCameras.findIndex(d => d.deviceId === currentCameraId);
+  const nextIdx = (currentIdx + 1) % availableCameras.length;
+  const nextCam = availableCameras[nextIdx];
+  if (stream) stream.getTracks().forEach(t => t.stop());
+  await startCamera(nextCam.deviceId);
+}
+
+// 显示摄像头选择弹窗
+async function showCameraPicker() {
+  await enumerateCameras();
+  if (availableCameras.length <= 1) {
+    await switchCamera();
+    return;
+  }
+  // 创建简单的选择界面
+  let html = '<div style="position:fixed;inset:0;z-index:200;background:rgba(0,0,0,0.85);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;">';
+  html += '<p style="color:#FFD700;font-size:16px;margin-bottom:12px;">选择摄像头</p>';
+  for (let i = 0; i < availableCameras.length; i++) {
+    const cam = availableCameras[i];
+    const label = getCameraLabel(cam);
+    const active = cam.deviceId === currentCameraId ? 'border:2px solid #FFD700;' : '';
+    html += `<button class="cam-pick-btn" data-id="${cam.deviceId}" style="background:rgba(255,255,255,0.1);color:#fff;border:1px solid rgba(255,255,255,0.2);padding:12px 24px;border-radius:12px;font-size:14px;cursor:pointer;width:80%;max-width:300px;${active}">${label}</button>`;
+  }
+  html += '<button class="cam-pick-btn" data-id="cancel" style="background:transparent;color:rgba(255,255,255,0.5);border:none;padding:8px;font-size:13px;cursor:pointer;margin-top:8px;">取消</button>';
+  html += '</div>';
+  const overlay = document.createElement('div');
+  overlay.innerHTML = html;
+  document.body.appendChild(overlay);
+  overlay.addEventListener('click', async (e) => {
+    const btn = e.target.closest('.cam-pick-btn');
+    if (!btn) return;
+    const id = btn.dataset.id;
+    overlay.remove();
+    if (id === 'cancel') return;
+    if (stream) stream.getTracks().forEach(t => t.stop());
+    await startCamera(id);
+  });
+}
+
+// ==================== 主渲染循环 ====================
+async function processFrame(timestamp) {
+  requestAnimationFrame(processFrame);
+  if (video.readyState < 2) return;
+  const now = video.currentTime;
+  if (now === lastVideoTime) return;
+  lastVideoTime = now;
+
+  // FPS
+  frameCount++;
+  if (timestamp - fpsTime >= 1000) {
+    statusFps.textContent = `FPS: ${Math.round(frameCount / ((timestamp - fpsTime) / 1000))}`;
+    fpsTime = timestamp;
+    frameCount = 0;
+  }
+
+  const w = video.videoWidth;
+  const h = video.videoHeight;
+
+  // ── 1. 人像分割 ──
+  if (showSeg && segmenter) {
+    try {
+      const segResult = segmenter.segmentForVideo(video, Math.floor(timestamp * 1000));
+      overlayCtx.clearRect(0, 0, w, h);
+      overlayCtx.drawImage(video, 0, 0, w, h);
+      const imageData = overlayCtx.getImageData(0, 0, w, h);
+      const pixels = imageData.data;
+      if (segResult.confidenceMasks && segResult.confidenceMasks.length > 0) {
+        const mask = segResult.confidenceMasks[0];
+        const maskData = mask.getAsFloat32Array();
+        const mw = mask.width, mh = mask.height;
+        const sx = mw / w, sy = mh / h;
+        for (let y = 0; y < h; y++) {
+          for (let x = 0; x < w; x++) {
+            const mx = Math.floor(x * sx), my = Math.floor(y * sy);
+            const conf = maskData[my * mw + mx] || 0;
+            const idx = (y * w + x) * 4;
+            if (conf < 0.3) {
+              pixels[idx] = Math.floor(pixels[idx] * 0.2);
+              pixels[idx + 1] = Math.floor(pixels[idx + 1] * 0.2);
+              pixels[idx + 2] = Math.floor(pixels[idx + 2] * 0.2);
+            } else if (conf < 0.7) {
+              const f = 0.4 + conf * 0.6;
+              pixels[idx] = Math.floor(pixels[idx] * f);
+              pixels[idx + 1] = Math.floor(pixels[idx + 1] * f);
+              pixels[idx + 2] = Math.floor(pixels[idx + 2] * f);
+            }
+          }
+        }
+        overlayCtx.putImageData(imageData, 0, 0);
+      }
+    } catch (e) { overlayCtx.drawImage(video, 0, 0, w, h); }
+  } else {
+    overlayCtx.drawImage(video, 0, 0, w, h);
+  }
+
+  // ── 2. 姿态检测 ──
+  let poseResult = null;
+  if (poseLandmarker) {
+    try {
+      poseResult = poseLandmarker.detectForVideo(video, Math.floor(timestamp * 1000));
+      if (poseResult.landmarks && poseResult.landmarks.length > 0) {
+        statusPose.textContent = '姿态: ✓';
+        statusPose.className = 'status-pill ready';
+        lastPoseResult = poseResult;
+      } else {
+        statusPose.textContent = '姿态: 无人';
+        statusPose.className = 'status-pill';
+      }
+    } catch (e) { statusPose.className = 'status-pill'; }
+  }
+
+  // ── 3. 火柴人投影 ──
+  stickmanCtx.clearRect(0, 0, w, h);
+  if (showStickman) {
+    drawStickman(w, h);
+  }
+
+  // ── 4. 构图参考线 ──
+  guideCtx.clearRect(0, 0, w, h);
+  if (showCompose) {
+    drawComposeGuides(w, h);
+  }
+
+  // ── 5. 姿态对齐判断（轻量） ──
+  if (showGuide && poseResult && poseResult.landmarks && poseResult.landmarks.length > 0) {
+    alignmentScore = computeAlignment(poseResult.landmarks[0]);
+  } else {
+    alignmentScore = 0;
+  }
+
+  // 对齐状态显示
+  if (alignmentScore > 0.75) {
+    readyFrame.classList.add('active');
+    btnShot.style.background = '#FFD700';
+    btnShot.textContent = '✅ 构图到位！拍！';
+  } else if (alignmentScore > 0.4) {
+    readyFrame.classList.remove('active');
+    btnShot.style.background = 'var(--green)';
+    btnShot.textContent = '🤏 正在对齐...';
+  } else {
+    readyFrame.classList.remove('active');
+    btnShot.style.background = 'var(--green)';
+    btnShot.textContent = '📷 参考火柴人摆姿';
+  }
+}
+
+// ==================== 绘制火柴人 ====================
+function drawStickman(w, h) {
+  const pose = getCurrentPose();
+  if (!pose || !pose.joints) return;
+
+  const ctx = stickmanCtx;
+  ctx.globalAlpha = 0.65;
+
+  // 绘制骨架连线
+  ctx.strokeStyle = '#00FF88';
+  ctx.lineWidth = 3;
+  ctx.lineCap = 'round';
+  ctx.shadowColor = 'rgba(0,255,136,0.6)';
+  ctx.shadowBlur = 8;
+
+  for (const [a, b] of pose.bones) {
+    const ja = pose.joints[a], jb = pose.joints[b];
+    ctx.beginPath();
+    ctx.moveTo(ja.x * w, ja.y * h);
+    ctx.lineTo(jb.x * w, jb.y * h);
+    ctx.stroke();
+  }
+
+  // 绘制关节点
+  for (const j of pose.joints) {
+    const x = j.x * w, y = j.y * h;
+    ctx.beginPath();
+    if (j.id === 'head') {
+      // 头部画圆
+      ctx.fillStyle = 'rgba(0,255,136,0.4)';
+      ctx.arc(x, y, w * 0.04, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#00FF88';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    } else {
+      ctx.fillStyle = '#00FF88';
+      ctx.arc(x, y, 5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  ctx.shadowBlur = 0;
+  ctx.globalAlpha = 1;
+}
+
+// ==================== 绘制构图参考线 ====================
+function drawComposeGuides(w, h) {
+  const pose = getCurrentPose();
+  if (!pose || !pose.guides) return;
+
+  const ctx = guideCtx;
+  ctx.globalAlpha = 0.35;
+  ctx.strokeStyle = '#FFD700';
+  ctx.lineWidth = 1.5;
+  ctx.setLineDash([8, 6]);
+
+  for (const g of pose.guides) {
+    ctx.beginPath();
+    ctx.moveTo(g.x1 * w, g.y1 * h);
+    ctx.lineTo(g.x2 * w, g.y2 * h);
+    ctx.stroke();
+    if (g.label) {
+      ctx.fillStyle = '#FFD700';
+      ctx.font = '12px sans-serif';
+      ctx.fillText(g.label, g.x1 * w + 4, g.y1 * h - 4);
+    }
+  }
+  ctx.setLineDash([]);
+  ctx.globalAlpha = 1;
+}
+
+// ==================== 姿态对齐计算 ====================
+function computeAlignment(landmarks) {
+  const pose = getCurrentPose();
+  if (!pose || !pose.checkJoints) return 0;
+
+  const keypointNames = [
+    'nose', 'left_eye_inner', 'left_eye', 'left_eye_outer',
+    'right_eye_inner', 'right_eye', 'right_eye_outer',
+    'left_ear', 'right_ear', 'mouth_left', 'mouth_right',
+    'left_shoulder', 'right_shoulder', 'left_elbow', 'right_elbow',
+    'left_wrist', 'right_wrist', 'left_pinky', 'right_pinky',
+    'left_index', 'right_index', 'left_thumb', 'right_thumb',
+    'left_hip', 'right_hip', 'left_knee', 'right_knee',
+    'left_ankle', 'right_ankle', 'left_heel', 'right_heel',
+    'left_foot_index', 'right_foot_index'
+  ];
+
+  // 构建检测到的关节映射
+  const jointMap = {};
+  const checkMap = {
+    head: 'nose',
+    l_shoulder: 'left_shoulder',
+    r_shoulder: 'right_shoulder',
+    l_elbow: 'left_elbow',
+    r_elbow: 'right_elbow',
+    l_wrist: 'left_wrist',
+    r_wrist: 'right_wrist',
+    l_hip: 'left_hip',
+    r_hip: 'right_hip',
+    l_knee: 'left_knee',
+    r_knee: 'right_knee',
+  };
+
+  // 获取理想关节位置
+  const idealJoints = {};
+  for (const j of pose.joints) {
+    idealJoints[j.id] = j;
+  }
+
+  let totalDist = 0;
+  let count = 0;
+  const TOLERANCE = 0.15; // 宽松容忍度
+
+  for (const checkKey of pose.checkJoints) {
+    const kpName = checkMap[checkKey];
+    if (!kpName) continue;
+    const kpIdx = keypointNames.indexOf(kpName);
+    if (kpIdx === -1) continue;
+
+    const lm = landmarks[kpIdx];
+    const ideal = idealJoints[checkKey];
+    if (!ideal) continue;
+
+    const dx = lm.x - ideal.x;
+    const dy = lm.y - ideal.y;
+    const dist = Math.sqrt(dx * dx + dy * dy);
+
+    if (dist < TOLERANCE) {
+      totalDist += 1; // 完美对齐
+    } else {
+      totalDist += Math.max(0, 1 - (dist - TOLERANCE) / 0.3);
+    }
+    count++;
+  }
+
+  return count > 0 ? totalDist / count : 0;
+}
+
+// ==================== 事件绑定 ====================
+initBtn.addEventListener('click', startCamera);
+btnPrev.addEventListener('click', prevPose);
+btnNext.addEventListener('click', nextPose);
+btnShot.addEventListener('click', () => {
+  // 震动反馈（如果支持）
+  if (navigator.vibrate) navigator.vibrate(50);
+  btnShot.textContent = '📸 咔嚓！';
+  setTimeout(() => {
+    if (alignmentScore > 0.75) btnShot.textContent = '✅ 构图到位！拍！';
+    else btnShot.textContent = '📷 参考火柴人摆姿';
+  }, 500);
+});
+
+$('btn-seg').addEventListener('click', function() {
+  showSeg = !showSeg; this.classList.toggle('active', showSeg);
+  if (!showSeg) overlayCtx.clearRect(0, 0, overlayCanvas.width, overlayCanvas.height);
+});
+$('btn-stickman').addEventListener('click', function() {
+  showStickman = !showStickman; this.classList.toggle('active', showStickman);
+  if (!showStickman) stickmanCtx.clearRect(0, 0, stickmanCanvas.width, stickmanCanvas.height);
+});
+$('btn-compose').addEventListener('click', function() {
+  showCompose = !showCompose; this.classList.toggle('active', showCompose);
+  if (!showCompose) guideCtx.clearRect(0, 0, guideCanvas.width, guideCanvas.height);
+});
+// 摄像头按钮：短按切换，长按弹出设备列表
+let camLongPressTimer;
+$('btn-cam-switch').addEventListener('pointerdown', () => {
+  camLongPressTimer = setTimeout(showCameraPicker, 600);
+});
+$('btn-cam-switch').addEventListener('pointerup', () => {
+  clearTimeout(camLongPressTimer);
+});
+$('btn-cam-switch').addEventListener('pointerleave', () => {
+  clearTimeout(camLongPressTimer);
+});
+$('btn-cam-switch').addEventListener('click', (e) => {
+  // 如果之前有长按定时器，说明是短按
+  if (camLongPressTimer) {
+    clearTimeout(camLongPressTimer);
+    switchCamera();
+  }
+});
+$('btn-guide-toggle').addEventListener('click', function() {
+  showGuide = !showGuide; this.classList.toggle('active', showGuide);
+  if (!showGuide) readyFrame.classList.remove('active');
+});
+
+// 键盘快捷键
+document.addEventListener('keydown', e => {
+  if (e.key === 'ArrowRight') nextPose();
+  if (e.key === 'ArrowLeft') prevPose();
+  if (e.key === ' ') { e.preventDefault(); btnShot.click(); }
+});
+
+// 触摸滑动切换美姿
+let touchStartX = 0;
+document.addEventListener('touchstart', e => { touchStartX = e.touches[0].clientX; });
+document.addEventListener('touchend', e => {
+  const dx = e.changedTouches[0].clientX - touchStartX;
+  if (Math.abs(dx) > 60) {
+    if (dx > 0) prevPose(); else nextPose();
+  }
+});
+
+window.addEventListener('resize', resizeCanvases);
+window.addEventListener('orientationchange', () => setTimeout(resizeCanvases, 300));
+
+// ==================== 启动 ====================
+renderSceneTabs();
+(async function bootstrap() {
+  try {
+    await initMediaPipe();
+  } catch (err) {
+    loadingText.textContent = '❌ 模型加载失败，刷新重试';
+    statusModel.textContent = '❌ 失败';
+    statusModel.className = 'status-pill warn';
+  }
+})();
+</script>
+</body>
+</html>

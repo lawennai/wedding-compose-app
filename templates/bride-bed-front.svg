@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 600">
+  <!-- 床 -->
+  <rect x="30" y="380" width="340" height="180" rx="8" fill="none" stroke="#FFD700" stroke-width="2" stroke-dasharray="8,4" opacity="0.6"/>
+  <!-- 床头板 -->
+  <rect x="20" y="350" width="360" height="30" rx="5" fill="none" stroke="#FFD700" stroke-width="1.5" stroke-dasharray="6,3" opacity="0.4"/>
+  <!-- 枕头示意 -->
+  <rect x="60" y="360" width="80" height="25" rx="12" fill="none" stroke="#FFD700" stroke-width="1" stroke-dasharray="4,3" opacity="0.3"/>
+  <rect x="260" y="360" width="80" height="25" rx="12" fill="none" stroke="#FFD700" stroke-width="1" stroke-dasharray="4,3" opacity="0.3"/>
+  <!-- 新娘身体轮廓 -->
+  <ellipse cx="200" cy="290" rx="60" ry="80" fill="none" stroke="#00FF88" stroke-width="2" stroke-dasharray="6,3" opacity="0.7"/>
+  <!-- 头部 -->
+  <circle cx="200" cy="180" r="35" fill="none" stroke="#00FF88" stroke-width="2" stroke-dasharray="6,3" opacity="0.7"/>
+  <!-- 理想眼睛位置 -->
+  <line x1="185" y1="175" x2="215" y2="175" stroke="#FF6B6B" stroke-width="1" opacity="0.5"/>
+  <!-- 理想肩膀位置 -->
+  <line x1="140" y1="230" x2="260" y2="230" stroke="#FF6B6B" stroke-width="1" opacity="0.5"/>
+  <!-- 理想膝盖位置（坐姿） -->
+  <line x1="130" y1="370" x2="270" y2="370" stroke="#FF6B6B" stroke-width="1" opacity="0.5"/>
+  <!-- 中心线 -->
+  <line x1="200" y1="50" x2="200" y2="550" stroke="#FFD700" stroke-width="0.5" opacity="0.3"/>
+  <!-- 三分线 -->
+  <line x1="133" y1="50" x2="133" y2="550" stroke="#FFD700" stroke-width="0.5" opacity="0.2"/>
+  <line x1="267" y1="50" x2="267" y2="550" stroke="#FFD700" stroke-width="0.5" opacity="0.2"/>
+  <!-- 标签 -->
+  <text x="200" y="580" text-anchor="middle" fill="#FFD700" font-size="10" opacity="0.5">新娘坐床 · 正面</text>
+</svg>

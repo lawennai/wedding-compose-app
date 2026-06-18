@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 600">
+  <!-- 地面线 -->
+  <line x1="20" y1="500" x2="380" y2="500" stroke="#FFD700" stroke-width="1" stroke-dasharray="10,5" opacity="0.3"/>
+  <!-- 新娘（中央） -->
+  <ellipse cx="200" cy="320" rx="40" ry="120" fill="none" stroke="#00FF88" stroke-width="2" stroke-dasharray="6,3" opacity="0.8"/>
+  <circle cx="200" cy="140" r="30" fill="none" stroke="#00FF88" stroke-width="2" stroke-dasharray="6,3" opacity="0.8"/>
+  <!-- 伴娘左1 -->
+  <ellipse cx="100" cy="340" rx="35" ry="100" fill="none" stroke="#4FC3F7" stroke-width="1.5" stroke-dasharray="6,3" opacity="0.6"/>
+  <circle cx="100" cy="180" r="28" fill="none" stroke="#4FC3F7" stroke-width="1.5" stroke-dasharray="6,3" opacity="0.6"/>
+  <!-- 伴娘左2 -->
+  <ellipse cx="40" cy="360" rx="30" ry="85" fill="none" stroke="#4FC3F7" stroke-width="1.5" stroke-dasharray="6,3" opacity="0.5"/>
+  <circle cx="40" cy="220" r="25" fill="none" stroke="#4FC3F7" stroke-width="1.5" stroke-dasharray="6,3" opacity="0.5"/>
+  <!-- 伴娘右1 -->
+  <ellipse cx="300" cy="340" rx="35" ry="100" fill="none" stroke="#4FC3F7" stroke-width="1.5" stroke-dasharray="6,3" opacity="0.6"/>
+  <circle cx="300" cy="180" r="28" fill="none" stroke="#4FC3F7" stroke-width="1.5" stroke-dasharray="6,3" opacity="0.6"/>
+  <!-- 伴娘右2 -->
+  <ellipse cx="360" cy="360" rx="30" ry="85" fill="none" stroke="#4FC3F7" stroke-width="1.5" stroke-dasharray="6,3" opacity="0.5"/>
+  <circle cx="360" cy="220" r="25" fill="none" stroke="#4FC3F7" stroke-width="1.5" stroke-dasharray="6,3" opacity="0.5"/>
+  <!-- 头部高度参考线 -->
+  <line x1="20" y1="140" x2="380" y2="140" stroke="#FF6B6B" stroke-width="0.5" opacity="0.3"/>
+  <!-- 肩膀高度参考线 -->
+  <line x1="20" y1="230" x2="380" y2="230" stroke="#FF6B6B" stroke-width="0.5" opacity="0.3"/>
+  <!-- 中心线 -->
+  <line x1="200" y1="50" x2="200" y2="550" stroke="#FFD700" stroke-width="0.5" opacity="0.3"/>
+  <text x="200" y="580" text-anchor="middle" fill="#FFD700" font-size="10" opacity="0.5">新娘+伴娘 · 群像</text>
+</svg>

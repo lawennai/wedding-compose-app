@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 600">
+  <!-- 地面线 -->
+  <line x1="30" y1="520" x2="370" y2="520" stroke="#FFD700" stroke-width="1" stroke-dasharray="10,5" opacity="0.3"/>
+  <!-- 新娘全身轮廓 -->
+  <ellipse cx="200" cy="350" rx="55" ry="140" fill="none" stroke="#00FF88" stroke-width="2" stroke-dasharray="6,3" opacity="0.7"/>
+  <!-- 头部 -->
+  <circle cx="200" cy="140" r="35" fill="none" stroke="#00FF88" stroke-width="2" stroke-dasharray="6,3" opacity="0.7"/>
+  <!-- 眼睛线 -->
+  <line x1="185" y1="135" x2="215" y2="135" stroke="#FF6B6B" stroke-width="1" opacity="0.5"/>
+  <!-- 肩膀线 -->
+  <line x1="130" y1="200" x2="270" y2="200" stroke="#FF6B6B" stroke-width="1" opacity="0.5"/>
+  <!-- 腰线 -->
+  <line x1="140" y1="300" x2="260" y2="300" stroke="#FF6B6B" stroke-width="1" opacity="0.5"/>
+  <!-- 膝盖线 -->
+  <line x1="130" y1="420" x2="270" y2="420" stroke="#FF6B6B" stroke-width="1" opacity="0.5"/>
+  <!-- 脚线 -->
+  <line x1="150" y1="510" x2="250" y2="510" stroke="#FF6B6B" stroke-width="1" opacity="0.5"/>
+  <!-- 中心线 -->
+  <line x1="200" y1="50" x2="200" y2="550" stroke="#FFD700" stroke-width="0.5" opacity="0.3"/>
+  <!-- 三分线 -->
+  <line x1="133" y1="50" x2="133" y2="550" stroke="#FFD700" stroke-width="0.5" opacity="0.2"/>
+  <line x1="267" y1="50" x2="267" y2="550" stroke="#FFD700" stroke-width="0.5" opacity="0.2"/>
+  <text x="200" y="580" text-anchor="middle" fill="#FFD700" font-size="10" opacity="0.5">新娘站姿 · 全身</text>
+</svg>
